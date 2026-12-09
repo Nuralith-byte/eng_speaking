@@ -318,3 +318,41 @@ def test_gemini_without_key(client, monkeypatch):
     r = client.post("/api/sessions", json={"mode": "general"})
     assert r.status_code == 502
     assert "GEMINI_API_KEY" in r.json()["detail"]
+
+
+# ---------------------------------------------------------------------------
+# Пароль на сайт и адрес базы
+# ---------------------------------------------------------------------------
+
+import base64  # noqa: E402
+
+from app.config import Settings  # noqa: E402
+
+
+def basic(password: str) -> dict:
+    token = base64.b64encode(f"sister:{password}".encode()).decode()
+    return {"Authorization": f"Basic {token}"}
+
+
+def test_password_protection(client, monkeypatch):
+    monkeypatch.setattr(settings, "app_password", "secret123")
+    r = client.get("/api/sessions")
+    assert r.status_code == 401 and r.headers["www-authenticate"].startswith("Basic")
+    assert client.get("/", headers=basic("wrong")).status_code == 401
+    assert client.get("/api/sessions", headers=basic("secret123")).status_code == 200
+    assert client.get("/", headers=basic("secret123")).status_code == 200
+
+
+def test_no_password_means_open(client, monkeypatch):
+    monkeypatch.setattr(settings, "app_password", None)
+    assert client.get("/api/sessions").status_code == 200
+
+
+def test_database_url_gets_psycopg_driver():
+    neon = '"postgresql://u:p@ep-x.eu-central-1.aws.neon.tech/neondb?sslmode=require"'
+    assert Settings(database_url=neon).database_url == (
+        "postgresql+psycopg://u:p@ep-x.eu-central-1.aws.neon.tech/neondb?sslmode=require"
+    )
+    assert Settings(database_url="postgres://u:p@h/db").database_url == "postgresql+psycopg://u:p@h/db"
+    local = "postgresql+psycopg://postgres:x@localhost:5432/english_tutor"
+    assert Settings(database_url=local).database_url == local

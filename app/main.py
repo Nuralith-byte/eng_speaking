@@ -4,12 +4,14 @@
 Документация API (Swagger): http://localhost:8000/docs
 """
 
+import base64
+import secrets
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -43,6 +45,32 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="English Speaking Tutor", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+def password_is_correct(auth_header: str) -> bool:
+    """Проверяет заголовок HTTP Basic Auth: "Basic base64(имя:пароль)". Имя может быть любым."""
+    if not auth_header.startswith("Basic "):
+        return False
+    try:
+        decoded = base64.b64decode(auth_header[6:]).decode("utf-8")
+    except ValueError:
+        return False
+    _, _, password = decoded.partition(":")
+    # compare_digest сравнивает за одинаковое время — так пароль нельзя подобрать по скорости ответа
+    return secrets.compare_digest(password.encode(), settings.app_password.encode())
+
+
+@app.middleware("http")
+async def require_password(request: Request, call_next):
+    """Middleware срабатывает на КАЖДЫЙ запрос. Если в .env задан APP_PASSWORD,
+    без правильного пароля сайт не откроется: браузер сам покажет окно входа."""
+    if settings.app_password and not password_is_correct(request.headers.get("authorization", "")):
+        return PlainTextResponse(
+            "Нужен пароль",
+            status_code=401,
+            headers={"WWW-Authenticate": 'Basic realm="Speaking Coach", charset="UTF-8"'},
+        )
+    return await call_next(request)
 
 
 @app.get("/", include_in_schema=False)

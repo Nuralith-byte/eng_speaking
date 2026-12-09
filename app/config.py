@@ -1,5 +1,6 @@
 """Настройки приложения. Читаются из файла .env (или переменных окружения)."""
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -8,6 +9,20 @@ class Settings(BaseSettings):
 
     # Строка подключения к PostgreSQL. Драйвер psycopg (версия 3).
     database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/english_tutor"
+
+    # Пароль на весь сайт. Пусто — сайт открыт (удобно дома), задан — браузер спросит пароль.
+    app_password: str | None = None
+
+    @field_validator("database_url")
+    @classmethod
+    def use_psycopg_driver(cls, url: str) -> str:
+        # Хостинги (Neon, Render) выдают адрес вида postgresql://... или postgres://...
+        # SQLAlchemy же нужно явно указать драйвер: postgresql+psycopg://...
+        url = url.strip().strip('"')
+        for prefix in ("postgres://", "postgresql://"):
+            if url.startswith(prefix):
+                return "postgresql+psycopg://" + url[len(prefix):]
+        return url
 
     # Какой ИИ использовать: "gemini" (Google AI Studio, есть бесплатный лимит) или "anthropic" (Claude).
     llm_provider: str = "gemini"
