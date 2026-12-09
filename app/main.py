@@ -1,0 +1,206 @@
+"""FastAPI-приложение: HTTP-маршруты (эндпоинты).
+
+Запуск:  uvicorn app.main:app --reload
+Документация API (Swagger): http://localhost:8000/docs
+"""
+
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app import tutor
+from app.config import settings
+from app.database import Base, engine, get_db
+from app.models import Correction, Message, PracticeSession
+from app.prompts import build_report_request, build_system_prompt
+from app.schemas import (
+    MistakeStats,
+    SessionCreate,
+    SessionDetail,
+    SessionOut,
+    StartOut,
+    TurnOut,
+    TutorTurn,
+    UserMessageIn,
+)
+
+STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # При старте создаём таблицы, если их ещё нет (для учебного проекта этого достаточно;
+    # в "боевом" проекте для этого используют миграции Alembic).
+    Base.metadata.create_all(bind=engine)
+    yield
+
+
+app = FastAPI(title="English Speaking Tutor", lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+@app.get("/", include_in_schema=False)
+def index():
+    return FileResponse(STATIC_DIR / "index.html")
+
+
+# ---------------------------------------------------------------------------
+# Вспомогательные функции
+# ---------------------------------------------------------------------------
+
+
+def get_session_or_404(db: Session, session_id: int) -> PracticeSession:
+    session = db.get(PracticeSession, session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Сессия не найдена")
+    return session
+
+
+def system_prompt_for(session: PracticeSession) -> str:
+    return build_system_prompt(session.mode, session.level, session.topic, settings.explanation_language)
+
+
+def tutor_message_from(turn: TutorTurn, raw_content: list[dict]) -> Message:
+    return Message(
+        role="assistant",
+        text=turn.reply,
+        stage=turn.stage,
+        cue_card=turn.cue_card,
+        raw_content=raw_content,
+    )
+
+
+def speaking_stats(session: PracticeSession) -> dict:
+    """Считаем статистику речи: сколько слов сказано и с какой скоростью."""
+    user_messages = [m for m in session.messages if m.role == "user"]
+    total_words = sum(len(m.text.split()) for m in user_messages)
+    timed = [m for m in user_messages if m.speech_seconds]
+    timed_words = sum(len(m.text.split()) for m in timed)
+    timed_seconds = sum(m.speech_seconds for m in timed)
+    wpm = round(timed_words / (timed_seconds / 60)) if timed_seconds >= 5 else None
+    return {
+        "answers": len(user_messages),
+        "total_words": total_words,
+        "avg_words_per_answer": round(total_words / len(user_messages), 1) if user_messages else 0,
+        "speaking_seconds": round(timed_seconds),
+        "words_per_minute": wpm,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Эндпоинты
+# ---------------------------------------------------------------------------
+
+
+@app.post("/api/sessions", response_model=StartOut, status_code=201)
+def start_session(data: SessionCreate, db: Session = Depends(get_db)):
+    """Начать тренировку: тьютор сразу говорит первую фразу."""
+    session = PracticeSession(mode=data.mode, level=data.level, topic=data.topic)
+    try:
+        turn, raw = tutor.get_tutor_turn(system_prompt_for(session), tutor.build_history([]))
+    except tutor.TutorError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+    tutor_msg = tutor_message_from(turn, raw)
+    session.messages.append(tutor_msg)
+    db.add(session)
+    db.commit()
+    return StartOut(session=session, tutor_message=tutor_msg)
+
+
+@app.post("/api/sessions/{session_id}/messages", response_model=TurnOut)
+def send_message(session_id: int, data: UserMessageIn, db: Session = Depends(get_db)):
+    """Твоя реплика -> ответ тьютора + разбор ошибок."""
+    session = get_session_or_404(db, session_id)
+    if session.status != "active":
+        raise HTTPException(status_code=400, detail="Сессия уже завершена")
+
+    text = data.text.strip()
+    history = tutor.build_history(session.messages) + [{"role": "user", "content": text}]
+    try:
+        turn, raw = tutor.get_tutor_turn(system_prompt_for(session), history)
+    except tutor.TutorError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+    # Сохраняем в БД только после успешного ответа Claude, чтобы история не "ломалась".
+    user_msg = Message(
+        role="user",
+        text=text,
+        speech_seconds=data.speech_seconds,
+        better_version=turn.better_version,
+        useful_phrases=turn.useful_phrases,
+    )
+    user_msg.corrections = [
+        Correction(
+            session_id=session.id,
+            category=c.category,
+            original=c.original,
+            corrected=c.corrected,
+            explanation=c.explanation,
+        )
+        for c in turn.corrections
+    ]
+    tutor_msg = tutor_message_from(turn, raw)
+    session.messages.extend([user_msg, tutor_msg])
+    db.commit()
+    return TurnOut(user_message=user_msg, tutor_message=tutor_msg)
+
+
+@app.post("/api/sessions/{session_id}/finish", response_model=SessionDetail)
+def finish_session(session_id: int, db: Session = Depends(get_db)):
+    """Завершить тренировку и получить итоговый отчёт с оценками."""
+    session = get_session_or_404(db, session_id)
+    if session.status == "finished":
+        return session
+
+    stats = speaking_stats(session)
+    if stats["answers"] == 0:
+        raise HTTPException(status_code=400, detail="Скажи хотя бы одну фразу, чтобы было что оценивать")
+
+    stats_text = ", ".join(f"{k}={v}" for k, v in stats.items() if v is not None)
+    history = tutor.build_history(session.messages) + [
+        {"role": "user", "content": build_report_request(session.mode, stats_text, settings.explanation_language)}
+    ]
+    try:
+        report = tutor.get_report(system_prompt_for(session), history)
+    except tutor.TutorError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+    session.report = report.model_dump() | {"stats": stats}
+    session.overall_score = report.overall_score
+    session.status = "finished"
+    session.finished_at = datetime.now(timezone.utc)
+    db.commit()
+    return session
+
+
+@app.get("/api/sessions", response_model=list[SessionOut])
+def list_sessions(db: Session = Depends(get_db)):
+    """История тренировок, новые сверху."""
+    return db.scalars(select(PracticeSession).order_by(PracticeSession.id.desc()).limit(50)).all()
+
+
+@app.get("/api/sessions/{session_id}", response_model=SessionDetail)
+def get_session(session_id: int, db: Session = Depends(get_db)):
+    return get_session_or_404(db, session_id)
+
+
+@app.delete("/api/sessions/{session_id}", status_code=204)
+def delete_session(session_id: int, db: Session = Depends(get_db)):
+    db.delete(get_session_or_404(db, session_id))
+    db.commit()
+
+
+@app.get("/api/stats/mistakes", response_model=MistakeStats)
+def mistake_stats(db: Session = Depends(get_db)):
+    """Какие типы ошибок ты делаешь чаще всего + последние исправления."""
+    # SELECT category, count(*) FROM corrections GROUP BY category
+    rows = db.execute(select(Correction.category, func.count()).group_by(Correction.category)).all()
+    recent = db.scalars(select(Correction).order_by(Correction.id.desc()).limit(15)).all()
+    return MistakeStats(by_category={category: count for category, count in rows}, recent=recent)

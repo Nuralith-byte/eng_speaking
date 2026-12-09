@@ -177,5 +177,3 @@ SELECT category, count(*) FROM corrections GROUP BY category ORDER BY count(*) D
 SELECT created_at::date, mode, overall_score FROM practice_sessions
 WHERE status = 'finished' ORDER BY created_at;
 ```
-#   e n g _ s p e a k i n g  
- 
