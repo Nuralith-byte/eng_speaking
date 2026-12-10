@@ -5,58 +5,65 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Speaking Coach</title>
   <link rel="stylesheet" href="/static/style.css">
+  <script>
+    // Тему ставим до отрисовки страницы, чтобы не было «вспышки» светлой темы.
+    document.documentElement.dataset.theme =
+      localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  </script>
 </head>
 <body>
   <header class="topbar">
     <div class="brand">Speaking Coach</div>
     <div class="voice-settings">
-      <label class="toggle"><input type="checkbox" id="tts-toggle" checked> Озвучка</label>
-      <label class="rate">Скорость <input type="range" id="tts-rate" min="0.7" max="1.2" step="0.05"></label>
+      <label class="toggle"><input type="checkbox" id="tts-toggle" checked> <span data-i18n="tts">Озвучка</span></label>
+      <label class="rate"><span data-i18n="rate">Скорость</span> <input type="range" id="tts-rate" min="0.7" max="1.2" step="0.05"></label>
+      <button id="lang-btn" class="icon-btn" type="button" title="Language">EN</button>
+      <button id="theme-btn" class="icon-btn" type="button" aria-label="Theme">🌙</button>
     </div>
   </header>
 
   <main>
     <!-- Главный экран -->
     <section id="screen-home">
-      <h1>Потренируем разговорный английский</h1>
-      <p class="lead">Выбери режим, нажми на микрофон и говори. Тьютор ответит голосом, а под каждой твоей репликой появится разбор ошибок.</p>
+      <h1 data-i18n="homeTitle">Потренируем разговорный английский</h1>
+      <p class="lead" data-i18n="homeLead">Выбери режим, нажми на микрофон и говори. Тьютор ответит голосом, а под каждой твоей репликой появится разбор ошибок.</p>
 
       <div class="modes">
         <button class="mode-card" data-mode="general" type="button">
           <span class="mode-tag">Small talk</span>
           <span class="mode-title">General Speaking</span>
-          <span class="mode-desc">Живой разговор на бытовые темы: хобби, планы, еда, путешествия. Учит говорить свободно и поддерживать беседу.</span>
+          <span class="mode-desc" data-i18n="generalDesc">Живой разговор на бытовые темы: хобби, планы, еда, путешествия. Учит говорить свободно и поддерживать беседу.</span>
         </button>
         <button class="mode-card" data-mode="academic" type="button">
           <span class="mode-tag">IELTS-like</span>
           <span class="mode-title">Academic Speaking</span>
-          <span class="mode-desc">Симуляция IELTS Speaking: вопросы Part 1, карточка Part 2 с таймером, дискуссия Part 3 и оценка в баллах band.</span>
+          <span class="mode-desc" data-i18n="academicDesc">Симуляция IELTS Speaking: вопросы Part 1, карточка Part 2 с таймером, дискуссия Part 3 и оценка в баллах band.</span>
         </button>
       </div>
 
       <div class="options">
-        <label>Твой уровень
+        <label><span data-i18n="level">Твой уровень</span>
           <select id="level">
-            <option value="A2">A2 — начальный</option>
-            <option value="B1" selected>B1 — средний</option>
-            <option value="B2">B2 — выше среднего</option>
-            <option value="C1">C1 — продвинутый</option>
+            <option value="A2" data-i18n="lvlA2">A2 — начальный</option>
+            <option value="B1" selected data-i18n="lvlB1">B1 — средний</option>
+            <option value="B2" data-i18n="lvlB2">B2 — выше среднего</option>
+            <option value="C1" data-i18n="lvlC1">C1 — продвинутый</option>
           </select>
         </label>
-        <label class="grow">Тема (необязательно)
-          <input id="topic" maxlength="200" placeholder="например: travel, technology, my city">
+        <label class="grow"><span data-i18n="topic">Тема (необязательно)</span>
+          <input id="topic" maxlength="200" data-i18n-placeholder="topicPh" placeholder="например: travel, technology, my city">
         </label>
       </div>
-      <button id="start-btn" class="primary big" type="button" disabled>Выбери режим</button>
+      <button id="start-btn" class="primary big" type="button" disabled data-i18n="chooseMode">Выбери режим</button>
       <div id="home-error" class="error" role="alert"></div>
 
       <div class="home-grid">
         <section class="panel">
-          <h2>История тренировок</h2>
+          <h2 data-i18n="history">История тренировок</h2>
           <ul id="history-list" class="history"></ul>
         </section>
         <section class="panel">
-          <h2>Мои частые ошибки</h2>
+          <h2 data-i18n="mistakes">Мои частые ошибки</h2>
           <div id="mistake-stats" class="mistake-stats"></div>
           <ul id="recent-mistakes" class="recent-mistakes"></ul>
         </section>
@@ -66,9 +73,9 @@
     <!-- Экран диалога -->
     <section id="screen-chat" hidden>
       <div class="chat-head">
-        <button id="back-btn" class="ghost" type="button">← На главную</button>
+        <button id="back-btn" class="ghost" type="button" data-i18n="back">← На главную</button>
         <div class="chat-title"><span id="chat-mode"></span><span id="stage-badge" class="badge"></span></div>
-        <button id="finish-btn" class="secondary" type="button">Завершить и оценить</button>
+        <button id="finish-btn" class="secondary" type="button" data-i18n="finish">Завершить и оценить</button>
       </div>
 
       <div id="messages" class="messages" aria-live="polite"></div>
@@ -76,7 +83,7 @@
       <div class="composer">
         <!-- Карточка IELTS Part 2 живёт в закреплённой панели, чтобы быть перед глазами, пока говоришь -->
         <div id="cue-card" class="cue-card" hidden>
-          <div class="cue-head">IELTS Part 2 — карточка задания</div>
+          <div class="cue-head" data-i18n="cueHead">IELTS Part 2 — карточка задания</div>
           <div id="cue-text" class="cue-text"></div>
           <div class="cue-timer">
             <span id="timer-label">Подготовка</span>
@@ -86,13 +93,14 @@
         </div>
         <div id="speech-warning" class="warning" hidden></div>
         <div id="chat-error" class="error" role="alert"></div>
-        <textarea id="input" rows="3" placeholder="Нажми на микрофон и говори по-английски — или напечатай ответ"></textarea>
+        <textarea id="input" rows="3" data-i18n-placeholder="inputPh" placeholder="Нажми на микрофон и говори по-английски — или напечатай ответ"></textarea>
         <div class="composer-actions">
           <button id="mic-btn" class="mic" type="button" aria-label="Микрофон">
             <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/></svg>
           </button>
           <span id="mic-status" class="mic-status">Нажми, чтобы говорить</span>
-          <button id="send-btn" class="primary" type="button">Отправить</button>
+          <label class="voice-save" title=""><input type="checkbox" id="voice-toggle"> <span data-i18n="saveVoice">Запись голоса</span></label>
+          <button id="send-btn" class="primary" type="button" data-i18n="send">Отправить</button>
         </div>
       </div>
     </section>

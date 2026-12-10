@@ -49,7 +49,7 @@ class Message(Base):
     # --- поля для реплик тьютора (role="assistant") ---
     stage: Mapped[str | None] = mapped_column(String(30))  # "Small talk", "Part 1", "Part 2"...
     cue_card: Mapped[str | None] = mapped_column(Text)  # карточка задания для IELTS Part 2
-    # Ответ Claude "как есть" (список блоков). Его нужно отправлять обратно без изменений,
+    # Ответ ИИ "как есть" (список блоков). Его нужно отправлять обратно без изменений,
     # когда мы передаём историю диалога в следующем запросе.
     raw_content: Mapped[list | None] = mapped_column(JSON)
 

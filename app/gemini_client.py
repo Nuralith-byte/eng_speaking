@@ -1,6 +1,6 @@
 """Общение с Google Gemini (ключ из Google AI Studio: https://aistudio.google.com/apikey).
 
-Идея та же, что в tutor.py для Claude: просим модель отвечать JSON строго по
+Главная идея: просим модель отвечать JSON строго по
 Pydantic-схеме (TutorTurn или SessionReport), а SDK сам превращает ответ
 в Pydantic-объект (response.parsed).
 """
@@ -84,5 +84,5 @@ def ask_gemini(system: str, history: list[dict], output_format: type[BaseModel])
     if parsed is None:
         raise TutorError("Gemini не вернул ответ (возможно, сработал фильтр). Попробуй сформулировать иначе.")
 
-    # Храним ответ в том же виде, что и для Claude, чтобы база и история работали одинаково.
+    # Сохраняем ответ списком блоков: он ляжет в JSON-колонку raw_content и вернётся в историю.
     return parsed, [{"type": "text", "text": text or parsed.model_dump_json()}]

@@ -9,8 +9,9 @@ import secrets
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select
@@ -64,13 +65,24 @@ def password_is_correct(auth_header: str) -> bool:
 async def require_password(request: Request, call_next):
     """Middleware срабатывает на КАЖДЫЙ запрос. Если в .env задан APP_PASSWORD,
     без правильного пароля сайт не откроется: браузер сам покажет окно входа."""
-    if settings.app_password and not password_is_correct(request.headers.get("authorization", "")):
+    if (
+        settings.app_password
+        and request.url.path != "/health"  # проверку «жив ли сайт» пускаем без пароля
+        and not password_is_correct(request.headers.get("authorization", ""))
+    ):
         return PlainTextResponse(
             "Нужен пароль",
             status_code=401,
             headers={"WWW-Authenticate": 'Basic realm="Speaking Coach", charset="UTF-8"'},
         )
     return await call_next(request)
+
+
+@app.get("/health", include_in_schema=False)
+def health():
+    """Лёгкая проверка «сайт жив». Её дёргает UptimeRobot каждые 5 минут,
+    чтобы бесплатный Render не усыплял сервер. Не трогает ни базу, ни Gemini."""
+    return {"status": "ok"}
 
 
 @app.get("/", include_in_schema=False)
@@ -90,8 +102,17 @@ def get_session_or_404(db: Session, session_id: int) -> PracticeSession:
     return session
 
 
-def system_prompt_for(session: PracticeSession) -> str:
-    return build_system_prompt(session.mode, session.level, session.topic, settings.explanation_language)
+LANGUAGES = {"ru": "Russian", "en": "English"}
+
+
+def explanation_language(lang: Literal["ru", "en"] | None = Query(None)) -> str:
+    """Язык объяснений ошибок. Сайт передаёт ?lang=ru или ?lang=en — по языку интерфейса.
+    Без параметра берётся EXPLANATION_LANGUAGE из настроек."""
+    return LANGUAGES[lang] if lang else settings.explanation_language
+
+
+def system_prompt_for(session: PracticeSession, lang: str) -> str:
+    return build_system_prompt(session.mode, session.level, session.topic, lang)
 
 
 def tutor_message_from(turn: TutorTurn, raw_content: list[dict]) -> Message:
@@ -127,11 +148,13 @@ def speaking_stats(session: PracticeSession) -> dict:
 
 
 @app.post("/api/sessions", response_model=StartOut, status_code=201)
-def start_session(data: SessionCreate, db: Session = Depends(get_db)):
+def start_session(
+    data: SessionCreate, db: Session = Depends(get_db), lang: str = Depends(explanation_language)
+):
     """Начать тренировку: тьютор сразу говорит первую фразу."""
     session = PracticeSession(mode=data.mode, level=data.level, topic=data.topic)
     try:
-        turn, raw = tutor.get_tutor_turn(system_prompt_for(session), tutor.build_history([]))
+        turn, raw = tutor.get_tutor_turn(system_prompt_for(session, lang), tutor.build_history([]))
     except tutor.TutorError as e:
         raise HTTPException(status_code=502, detail=str(e))
 
@@ -143,7 +166,12 @@ def start_session(data: SessionCreate, db: Session = Depends(get_db)):
 
 
 @app.post("/api/sessions/{session_id}/messages", response_model=TurnOut)
-def send_message(session_id: int, data: UserMessageIn, db: Session = Depends(get_db)):
+def send_message(
+    session_id: int,
+    data: UserMessageIn,
+    db: Session = Depends(get_db),
+    lang: str = Depends(explanation_language),
+):
     """Твоя реплика -> ответ тьютора + разбор ошибок."""
     session = get_session_or_404(db, session_id)
     if session.status != "active":
@@ -152,11 +180,11 @@ def send_message(session_id: int, data: UserMessageIn, db: Session = Depends(get
     text = data.text.strip()
     history = tutor.build_history(session.messages) + [{"role": "user", "content": text}]
     try:
-        turn, raw = tutor.get_tutor_turn(system_prompt_for(session), history)
+        turn, raw = tutor.get_tutor_turn(system_prompt_for(session, lang), history)
     except tutor.TutorError as e:
         raise HTTPException(status_code=502, detail=str(e))
 
-    # Сохраняем в БД только после успешного ответа Claude, чтобы история не "ломалась".
+    # Сохраняем в БД только после успешного ответа ИИ, чтобы история не "ломалась".
     user_msg = Message(
         role="user",
         text=text,
@@ -181,7 +209,9 @@ def send_message(session_id: int, data: UserMessageIn, db: Session = Depends(get
 
 
 @app.post("/api/sessions/{session_id}/finish", response_model=SessionDetail)
-def finish_session(session_id: int, db: Session = Depends(get_db)):
+def finish_session(
+    session_id: int, db: Session = Depends(get_db), lang: str = Depends(explanation_language)
+):
     """Завершить тренировку и получить итоговый отчёт с оценками."""
     session = get_session_or_404(db, session_id)
     if session.status == "finished":
@@ -193,10 +223,10 @@ def finish_session(session_id: int, db: Session = Depends(get_db)):
 
     stats_text = ", ".join(f"{k}={v}" for k, v in stats.items() if v is not None)
     history = tutor.build_history(session.messages) + [
-        {"role": "user", "content": build_report_request(session.mode, stats_text, settings.explanation_language)}
+        {"role": "user", "content": build_report_request(session.mode, stats_text, lang)}
     ]
     try:
-        report = tutor.get_report(system_prompt_for(session), history)
+        report = tutor.get_report(system_prompt_for(session, lang), history)
     except tutor.TutorError as e:
         raise HTTPException(status_code=502, detail=str(e))
 

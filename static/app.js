@@ -10,12 +10,109 @@
 const $ = (selector) => document.querySelector(selector);
 
 const MODE_LABELS = { general: "General Speaking", academic: "Academic Speaking (IELTS)" };
-const CATEGORY_LABELS = {
-  grammar: "Грамматика",
-  vocabulary: "Лексика",
-  naturalness: "Естественность",
-  coherence: "Связность",
+// ---------------------------------------------------------------------------
+// Язык интерфейса (RU / EN). Тексты в HTML помечены data-i18n="ключ".
+// ---------------------------------------------------------------------------
+
+const I18N = {
+  ru: {
+    tts: "Озвучка", rate: "Скорость",
+    homeTitle: "Потренируем разговорный английский",
+    homeLead: "Выбери режим, нажми на микрофон и говори. Тьютор ответит голосом, а под каждой твоей репликой появится разбор ошибок.",
+    generalDesc: "Живой разговор на бытовые темы: хобби, планы, еда, путешествия. Учит говорить свободно и поддерживать беседу.",
+    academicDesc: "Симуляция IELTS Speaking: вопросы Part 1, карточка Part 2 с таймером, дискуссия Part 3 и оценка в баллах band.",
+    level: "Твой уровень", lvlA2: "A2 — начальный", lvlB1: "B1 — средний", lvlB2: "B2 — выше среднего", lvlC1: "C1 — продвинутый",
+    topic: "Тема (необязательно)", topicPh: "например: travel, technology, my city",
+    chooseMode: "Выбери режим", start: "Начать: {mode}", preparing: "Тьютор готовится…",
+    history: "История тренировок", mistakes: "Мои частые ошибки",
+    noSessions: "Пока нет тренировок — начни первую!", continue: "продолжить →",
+    delete: "Удалить", deleteSession: "Удалить тренировку",
+    noMistakes: "Здесь появится статистика твоих ошибок.", historyFailed: "Не удалось загрузить историю: {error}",
+    back: "← На главную", finish: "Завершить и оценить", grading: "Оцениваю…",
+    cueHead: "IELTS Part 2 — карточка задания",
+    inputPh: "Нажми на микрофон и говори по-английски — или напечатай ответ", send: "Отправить",
+    saveVoice: "Запись голоса",
+    micIdle: "Нажми, чтобы говорить", micListening: "Слушаю… Нажми ещё раз, чтобы отправить",
+    micStart: "Начать говорить", micStop: "Остановить и отправить",
+    micDenied: "Нет доступа к микрофону — разреши его в настройках браузера",
+    micNetwork: "Распознавание речи недоступно: нужен интернет и браузер Chrome или Edge",
+    voiceUnsupported: "На этом устройстве нельзя одновременно распознавать речь и записывать голос — запись выключена",
+    noSpeech: "Этот браузер не умеет распознавать речь. Открой приложение в Google Chrome или Microsoft Edge — или печатай ответы.",
+    thinking: "Тьютор думает…",
+    prep: "Подготовка", prepStart: "Начать подготовку (1 мин)", ready: "Я готов — говорить",
+    talk: "Говори", timeUp: "Время вышло", done: "Готово",
+    listen: "▶ Прослушать", myVoice: "▶ Мой голос",
+    noErrors: "Ошибок не найдено", better: "Как сказать естественнее", phrases: "Полезные фразы",
+    speechMeta: "{words} слов · {seconds} с · {wpm} слов/мин",
+    cat_grammar: "Грамматика", cat_vocabulary: "Лексика", cat_naturalness: "Естественность", cat_coherence: "Связность",
+    reportTitle: "Итоги тренировки", reportSub: "{mode} · уровень {level} · {date}",
+    bandLabel: "IELTS band (по тексту)", outOf10: "из 10",
+    stAnswers: "ответов", stWords: "слов сказано", stAvg: "слов в среднем ответе", stWpm: "слов в минуту",
+    summary: "Общий вывод", strengths: "Сильные стороны", weaknesses: "Над чем поработать",
+    topMistakes: "Типичные ошибки", vocab: "Слова и фразы для запоминания", nextSteps: "Что делать дальше",
+    transcript: "Весь диалог с разбором", newSession: "Новая тренировка",
+    serverError: "Ошибка сервера ({status})",
+  },
+  en: {
+    tts: "Voice", rate: "Speed",
+    homeTitle: "Let's practise spoken English",
+    homeLead: "Pick a mode, tap the microphone and speak. The tutor answers out loud, and every reply you give gets a breakdown of your mistakes.",
+    generalDesc: "A relaxed chat about everyday topics: hobbies, plans, food, travel. Builds fluency and confidence in conversation.",
+    academicDesc: "IELTS Speaking simulation: Part 1 questions, a Part 2 cue card with a timer, a Part 3 discussion and a band score.",
+    level: "Your level", lvlA2: "A2 — elementary", lvlB1: "B1 — intermediate", lvlB2: "B2 — upper-intermediate", lvlC1: "C1 — advanced",
+    topic: "Topic (optional)", topicPh: "e.g. travel, technology, my city",
+    chooseMode: "Choose a mode", start: "Start: {mode}", preparing: "The tutor is getting ready…",
+    history: "Practice history", mistakes: "My common mistakes",
+    noSessions: "No sessions yet — start your first one!", continue: "continue →",
+    delete: "Delete", deleteSession: "Delete session",
+    noMistakes: "Your mistake statistics will appear here.", historyFailed: "Couldn't load history: {error}",
+    back: "← Home", finish: "Finish and get feedback", grading: "Grading…",
+    cueHead: "IELTS Part 2 — cue card",
+    inputPh: "Tap the microphone and speak English — or type your answer", send: "Send",
+    saveVoice: "Record my voice",
+    micIdle: "Tap to speak", micListening: "Listening… Tap again to send",
+    micStart: "Start speaking", micStop: "Stop and send",
+    micDenied: "No microphone access — allow it in your browser settings",
+    micNetwork: "Speech recognition is unavailable: you need internet and Chrome or Edge",
+    voiceUnsupported: "This device can't recognise speech and record your voice at the same time — recording is off",
+    noSpeech: "This browser can't recognise speech. Open the app in Google Chrome or Microsoft Edge — or type your answers.",
+    thinking: "The tutor is thinking…",
+    prep: "Preparation", prepStart: "Start preparing (1 min)", ready: "I'm ready — speak",
+    talk: "Speak", timeUp: "Time's up", done: "Done",
+    listen: "▶ Listen", myVoice: "▶ My voice",
+    noErrors: "No mistakes found", better: "A more natural way to say it", phrases: "Useful phrases",
+    speechMeta: "{words} words · {seconds} s · {wpm} wpm",
+    cat_grammar: "Grammar", cat_vocabulary: "Vocabulary", cat_naturalness: "Naturalness", cat_coherence: "Coherence",
+    reportTitle: "Session results", reportSub: "{mode} · level {level} · {date}",
+    bandLabel: "IELTS band (text-based)", outOf10: "out of 10",
+    stAnswers: "answers", stWords: "words spoken", stAvg: "words per answer", stWpm: "words per minute",
+    summary: "Summary", strengths: "Strengths", weaknesses: "What to work on",
+    topMistakes: "Typical mistakes", vocab: "Words and phrases to learn", nextSteps: "Next steps",
+    transcript: "Full conversation with feedback", newSession: "New session",
+    serverError: "Server error ({status})",
+  },
 };
+
+let lang = localStorage.getItem("lang") || (navigator.language.startsWith("ru") ? "ru" : "en");
+
+/** Текст интерфейса по ключу: t("start", {mode: "..."}) */
+function t(key, vars = {}) {
+  const text = (I18N[lang] && I18N[lang][key]) || I18N.ru[key] || key;
+  return text.replace(/\{(\w+)\}/g, (_, name) => String(vars[name] ?? ""));
+}
+
+function categoryLabel(category) {
+  return I18N[lang]["cat_" + category] || category;
+}
+
+/** Переводит всё, что помечено data-i18n / data-i18n-placeholder. */
+function applyStaticTexts() {
+  document.documentElement.lang = lang;
+  for (const node of document.querySelectorAll("[data-i18n]")) node.textContent = t(node.dataset.i18n);
+  for (const node of document.querySelectorAll("[data-i18n-placeholder]")) node.placeholder = t(node.dataset.i18nPlaceholder);
+  $("#lang-btn").textContent = lang === "ru" ? "EN" : "RU";
+  $("#lang-btn").title = lang === "ru" ? "Switch to English" : "Переключить на русский";
+}
 
 const state = {
   mode: null, // режим, выбранный на главной
@@ -43,6 +140,8 @@ async function api(method, url, body) {
     options.headers["Content-Type"] = "application/json";
     options.body = JSON.stringify(body);
   }
+  // Сервер объясняет ошибки на языке интерфейса
+  if (method === "POST") url += (url.includes("?") ? "&" : "?") + "lang=" + lang;
   const res = await fetch(url, options);
   if (res.status === 204) return null;
   let data = null;
@@ -52,7 +151,7 @@ async function api(method, url, body) {
     /* ответ не JSON */
   }
   if (!res.ok) {
-    let message = `Ошибка сервера (${res.status})`;
+    let message = t("serverError", { status: res.status });
     if (data && typeof data.detail === "string") message = data.detail;
     else if (data && Array.isArray(data.detail)) message = data.detail.map((d) => d.msg).join("; ");
     throw new Error(message);
@@ -69,7 +168,7 @@ function showScreen(name) {
 
 function formatDate(iso) {
   if (!iso) return "";
-  return new Date(iso).toLocaleString("ru-RU", {
+  return new Date(iso).toLocaleString(lang === "en" ? "en-GB" : "ru-RU", {
     day: "numeric",
     month: "short",
     hour: "2-digit",
@@ -158,9 +257,9 @@ function setMicStatus(text) {
 function updateMicUi() {
   const mic = $("#mic-btn");
   mic.classList.toggle("recording", state.recording);
-  mic.setAttribute("aria-label", state.recording ? "Остановить и отправить" : "Начать говорить");
-  if (state.recording) setMicStatus("Слушаю… Нажми ещё раз, чтобы отправить");
-  else if (!state.busy) setMicStatus(SpeechRecognition ? "Нажми, чтобы говорить" : "");
+  mic.setAttribute("aria-label", state.recording ? t("micStop") : t("micStart"));
+  if (state.recording) setMicStatus(t("micListening"));
+  else if (!state.busy) setMicStatus(SpeechRecognition ? t("micIdle") : "");
 }
 
 function startRecording() {
@@ -194,10 +293,18 @@ function startRecording() {
   recognition.onerror = (event) => {
     if (event.error === "not-allowed" || event.error === "service-not-allowed") {
       stopRecording(false);
-      setMicStatus("Нет доступа к микрофону — разреши его в настройках браузера");
+      setMicStatus(t("micDenied"));
     } else if (event.error === "network") {
       stopRecording(false);
-      setMicStatus("Распознавание речи недоступно: нужен интернет и браузер Chrome или Edge");
+      setMicStatus(t("micNetwork"));
+    } else if (event.error === "audio-capture" && voice.recorder) {
+      // Некоторые телефоны не дают микрофон сразу двоим: распознаванию и записи.
+      // Тогда отключаем запись голоса — распознавание важнее (onend перезапустит его).
+      voice.cancel();
+      voice.setEnabled(false);
+      $("#voice-toggle").checked = false;
+      $("#speech-warning").hidden = false;
+      $("#speech-warning").textContent = t("voiceUnsupported");
     }
     // "no-speech" и "aborted" не страшны: onend перезапустит распознавание
   };
@@ -215,6 +322,7 @@ function startRecording() {
 
   state.recording = true;
   recognition.start();
+  voice.start();
   updateMicUi();
 }
 
@@ -225,6 +333,7 @@ function stopRecording(send = true) {
   rec.instance = null;
   updateMicUi();
   if (!recognition) return;
+  voice.stop();
 
   let sent = false;
   const finish = () => {
@@ -252,6 +361,124 @@ function takeSpeechSeconds() {
   rec.firstAt = null;
   rec.lastAt = null;
   return seconds;
+}
+
+// ---------------------------------------------------------------------------
+// Запись своего голоса (MediaRecorder), чтобы потом себя послушать.
+// Распознавание речи браузера звук не сохраняет, поэтому пишем его параллельно.
+// Записи живут только в памяти вкладки: на сервер они не отправляются
+// и пропадают после перезагрузки страницы.
+// ---------------------------------------------------------------------------
+
+const voiceClips = new Map(); // id реплики -> список ссылок на записи
+
+const voice = {
+  supported: !!(navigator.mediaDevices && window.MediaRecorder),
+  enabled: localStorage.getItem("voiceRec") !== "off",
+  recorder: null,
+  stream: null,
+  chunks: [],
+  draft: [], // записи для реплики, которую ещё не отправили (можно включать микрофон несколько раз)
+  stopping: null, // Promise, который выполнится, когда последняя запись сохранится
+
+  setEnabled(on) {
+    this.enabled = on;
+    localStorage.setItem("voiceRec", on ? "on" : "off");
+  },
+
+  async start() {
+    if (!this.supported || !this.enabled || this.recorder) return;
+    try {
+      this.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      return; // нет доступа — просто без записи, распознавание продолжит работать
+    }
+    if (!state.recording) {
+      // пока ждали разрешение, микрофон уже выключили
+      this.stream.getTracks().forEach((track) => track.stop());
+      this.stream = null;
+      return;
+    }
+    const recorder = new MediaRecorder(this.stream);
+    this.chunks = [];
+    recorder.ondataavailable = (event) => {
+      if (event.data.size > 0) this.chunks.push(event.data);
+    };
+    this.recorder = recorder;
+    recorder.start();
+  },
+
+  /** Остановить запись и положить её в черновик текущей реплики. */
+  stop() {
+    const recorder = this.recorder;
+    if (!recorder) return;
+    this.recorder = null;
+    this.stopping = new Promise((resolve) => {
+      recorder.onstop = () => {
+        if (this.chunks.length) {
+          const blob = new Blob(this.chunks, { type: recorder.mimeType || "audio/webm" });
+          this.draft.push(URL.createObjectURL(blob));
+        }
+        this.chunks = [];
+        resolve();
+      };
+    });
+    recorder.stop();
+    this.releaseMic();
+  },
+
+  /** Выбросить текущую запись (например, если запись мешает распознаванию). */
+  cancel() {
+    if (this.recorder) {
+      this.recorder.onstop = null;
+      this.recorder.stop();
+      this.recorder = null;
+    }
+    this.chunks = [];
+    this.releaseMic();
+  },
+
+  releaseMic() {
+    if (this.stream) this.stream.getTracks().forEach((track) => track.stop());
+    this.stream = null;
+  },
+
+  /** Забрать записи для отправляемой реплики. */
+  async take() {
+    if (this.stopping) await this.stopping;
+    this.stopping = null;
+    const clips = this.draft;
+    this.draft = [];
+    return clips;
+  },
+
+  /** Вернуть записи в черновик, если отправка не удалась. */
+  restore(clips) {
+    this.draft = clips.concat(this.draft);
+  },
+
+  /** Сбросить черновик (ушли со страницы диалога). */
+  discard() {
+    this.cancel();
+    this.draft.forEach((url) => URL.revokeObjectURL(url));
+    this.draft = [];
+  },
+};
+
+let currentAudio = null;
+
+/** Проигрывает записи по очереди (если микрофон включали несколько раз). */
+function playClips(clips) {
+  stopSpeaking();
+  if (currentAudio) currentAudio.pause();
+  let index = 0;
+  const playNext = () => {
+    if (index >= clips.length) return;
+    currentAudio = new Audio(clips[index++]);
+    currentAudio.onended = playNext;
+    currentAudio.play().catch(() => {});
+  };
+  playNext();
 }
 
 // ---------------------------------------------------------------------------
@@ -283,21 +510,21 @@ function countdown(seconds, onDone) {
 function resetTimer() {
   clearInterval(timer.id);
   timer.phase = null;
-  $("#timer-label").textContent = "Подготовка";
+  $("#timer-label").textContent = t("prep");
   renderTime(60);
   const btn = $("#timer-btn");
   btn.hidden = false;
-  btn.textContent = "Начать подготовку (1 мин)";
+  btn.textContent = t("prepStart");
 }
 
 function startTalkPhase() {
   timer.phase = "talk";
-  $("#timer-label").textContent = "Говори";
+  $("#timer-label").textContent = t("talk");
   $("#timer-btn").hidden = true;
   startRecording();
   countdown(120, () => {
     timer.phase = null;
-    $("#timer-label").textContent = "Время вышло";
+    $("#timer-label").textContent = t("timeUp");
     if (state.recording) stopRecording(true);
   });
 }
@@ -306,7 +533,7 @@ function onTimerButton() {
   if (timer.phase === null) {
     timer.phase = "prep";
     stopSpeaking();
-    $("#timer-btn").textContent = "Я готов — говорить";
+    $("#timer-btn").textContent = t("ready");
     countdown(60, startTalkPhase);
   } else if (timer.phase === "prep") {
     startTalkPhase();
@@ -317,7 +544,7 @@ function stopTimer() {
   if (timer.phase === null) return;
   clearInterval(timer.id);
   timer.phase = null;
-  $("#timer-label").textContent = "Готово";
+  $("#timer-label").textContent = t("done");
   $("#timer-btn").hidden = true;
 }
 
@@ -341,7 +568,7 @@ function updateCueCard(message) {
 function tutorNode(message) {
   const wrap = el("div", "msg tutor");
   wrap.append(el("div", "bubble", message.text));
-  const replay = el("button", "link-btn", "▶ Прослушать");
+  const replay = el("button", "link-btn", t("listen"));
   replay.type = "button";
   replay.addEventListener("click", () => speak(message.text, true));
   wrap.append(replay);
@@ -352,10 +579,10 @@ function feedbackNode(message) {
   const box = el("div", "feedback");
   const corrections = message.corrections || [];
 
-  if (corrections.length === 0) box.append(el("div", "ok", "Ошибок не найдено"));
+  if (corrections.length === 0) box.append(el("div", "ok", t("noErrors")));
   for (const c of corrections) {
     const row = el("div", "corr");
-    row.append(el("span", "cat", CATEGORY_LABELS[c.category] || c.category));
+    row.append(el("span", "cat", categoryLabel(c.category)));
     const line = el("div", "corr-line");
     line.append(el("del", null, c.original), el("span", "arrow", "→"), el("ins", null, c.corrected));
     row.append(line, el("div", "expl", c.explanation));
@@ -364,8 +591,8 @@ function feedbackNode(message) {
 
   if (message.better_version) {
     const better = el("div", "better");
-    better.append(el("div", "label", "Как сказать естественнее"), el("div", "better-text", message.better_version));
-    const listen = el("button", "link-btn", "▶ Прослушать");
+    better.append(el("div", "label", t("better")), el("div", "better-text", message.better_version));
+    const listen = el("button", "link-btn", t("listen"));
     listen.type = "button";
     listen.addEventListener("click", () => speak(message.better_version, true));
     better.append(listen);
@@ -374,7 +601,7 @@ function feedbackNode(message) {
 
   if (message.useful_phrases && message.useful_phrases.length) {
     const phrases = el("div", "phrases");
-    phrases.append(el("div", "label", "Полезные фразы"));
+    phrases.append(el("div", "label", t("phrases")));
     const chips = el("div", "chips");
     for (const phrase of message.useful_phrases) chips.append(el("span", "chip", phrase));
     phrases.append(chips);
@@ -383,13 +610,21 @@ function feedbackNode(message) {
   return box;
 }
 
-function userNode(message, pending = false) {
+function userNode(message, pending = false, clips = voiceClips.get(message.id)) {
   const wrap = el("div", "msg user" + (pending ? " pending" : ""));
   wrap.append(el("div", "bubble", message.text));
   if (message.speech_seconds) {
     const words = wordCount(message.text);
     const wpm = Math.round(words / (message.speech_seconds / 60));
-    wrap.append(el("div", "speech-meta", `${words} слов · ${Math.round(message.speech_seconds)} с · ${wpm} слов/мин`));
+    wrap.append(
+      el("div", "speech-meta", t("speechMeta", { words, seconds: Math.round(message.speech_seconds), wpm }))
+    );
+  }
+  if (clips && clips.length) {
+    const play = el("button", "link-btn my-voice", t("myVoice"));
+    play.type = "button";
+    play.addEventListener("click", () => playClips(clips));
+    wrap.append(play);
   }
   if (!pending) wrap.append(feedbackNode(message));
   return wrap;
@@ -420,7 +655,7 @@ function setBusy(busy) {
   $("#send-btn").disabled = busy;
   $("#finish-btn").disabled = busy;
   $("#mic-btn").disabled = busy || !SpeechRecognition;
-  if (busy) setMicStatus("Тьютор думает…");
+  if (busy) setMicStatus(t("thinking"));
   else updateMicUi();
 }
 
@@ -464,19 +699,21 @@ async function sendMessage() {
   showChatError("");
   const speechSeconds = takeSpeechSeconds();
   $("#input").value = "";
+  setBusy(true);
+  const clips = await voice.take(); // запись голоса к этой реплике (если была)
 
-  const pendingNode = userNode({ text, speech_seconds: speechSeconds }, true);
+  const pendingNode = userNode({ text, speech_seconds: speechSeconds }, true, clips);
   const typingNode = el("div", "msg tutor typing");
-  typingNode.append(el("div", "bubble", "Тьютор думает…"));
+  typingNode.append(el("div", "bubble", t("thinking")));
   $("#messages").append(pendingNode, typingNode);
   scrollToBottom();
-  setBusy(true);
 
   try {
     const turn = await api("POST", `/api/sessions/${state.session.id}/messages`, {
       text,
       speech_seconds: speechSeconds,
     });
+    if (clips.length) voiceClips.set(turn.user_message.id, clips);
     pendingNode.replaceWith(userNode(turn.user_message));
     typingNode.remove();
     setBusy(false);
@@ -485,6 +722,7 @@ async function sendMessage() {
     pendingNode.remove();
     typingNode.remove();
     $("#input").value = text; // возвращаем текст, чтобы не пришлось говорить заново
+    voice.restore(clips); // и запись голоса тоже
     setBusy(false);
     showChatError(err.message);
   }
@@ -497,7 +735,7 @@ async function finishSession() {
   stopSpeaking();
   showChatError("");
   setBusy(true);
-  $("#finish-btn").textContent = "Оцениваю…";
+  $("#finish-btn").textContent = t("grading");
   try {
     const detail = await api("POST", `/api/sessions/${state.session.id}/finish`);
     showReport(detail);
@@ -505,7 +743,7 @@ async function finishSession() {
     showChatError(err.message);
   } finally {
     setBusy(false);
-    $("#finish-btn").textContent = "Завершить и оценить";
+    $("#finish-btn").textContent = t("finish");
   }
 }
 
@@ -540,8 +778,8 @@ function showReport(detail) {
 
   const head = el("div", "report-head");
   head.append(
-    el("h1", null, "Итоги тренировки"),
-    el("div", "report-sub", `${MODE_LABELS[detail.mode]} · уровень ${detail.level} · ${formatDate(detail.created_at)}`)
+    el("h1", null, t("reportTitle")),
+    el("div", "report-sub", t("reportSub", { mode: MODE_LABELS[detail.mode], level: detail.level, date: formatDate(detail.created_at) }))
   );
   root.append(head);
 
@@ -551,7 +789,7 @@ function showReport(detail) {
   const overall = el("div", "overall");
   overall.append(
     el("div", "overall-num", String(report.overall_score)),
-    el("div", "overall-label", detail.mode === "academic" ? "IELTS band (по тексту)" : "из 10")
+    el("div", "overall-label", detail.mode === "academic" ? t("bandLabel") : t("outOf10"))
   );
   const criteria = el("div", "criteria");
   for (const c of report.criteria) {
@@ -572,29 +810,29 @@ function showReport(detail) {
   const stats = report.stats || {};
   const statsRow = el("div", "stats-row");
   statsRow.append(
-    statTile(String(stats.answers ?? "—"), "ответов"),
-    statTile(String(stats.total_words ?? "—"), "слов сказано"),
-    statTile(String(stats.avg_words_per_answer ?? "—"), "слов в среднем ответе"),
-    statTile(stats.words_per_minute ? String(stats.words_per_minute) : "—", "слов в минуту")
+    statTile(String(stats.answers ?? "—"), t("stAnswers")),
+    statTile(String(stats.total_words ?? "—"), t("stWords")),
+    statTile(String(stats.avg_words_per_answer ?? "—"), t("stAvg")),
+    statTile(stats.words_per_minute ? String(stats.words_per_minute) : "—", t("stWpm"))
   );
   root.append(statsRow);
 
   const summary = el("div", "summary");
-  summary.append(el("h2", null, "Общий вывод"), el("p", null, report.summary));
+  summary.append(el("h2", null, t("summary")), el("p", null, report.summary));
   root.append(summary);
 
   const grid = el("div", "report-grid");
   grid.append(
-    listBlock("Сильные стороны", report.strengths),
-    listBlock("Над чем поработать", report.weaknesses),
-    listBlock("Типичные ошибки", report.top_mistakes),
-    listBlock("Слова и фразы для запоминания", report.vocabulary_to_learn)
+    listBlock(t("strengths"), report.strengths),
+    listBlock(t("weaknesses"), report.weaknesses),
+    listBlock(t("topMistakes"), report.top_mistakes),
+    listBlock(t("vocab"), report.vocabulary_to_learn)
   );
-  root.append(grid, listBlock("Что делать дальше", report.next_steps));
+  root.append(grid, listBlock(t("nextSteps"), report.next_steps));
 
   if (detail.messages && detail.messages.length) {
     const transcript = el("details", "transcript");
-    transcript.append(el("summary", null, "Весь диалог с разбором"));
+    transcript.append(el("summary", null, t("transcript")));
     const list = el("div", "messages");
     list.append(...detail.messages.map(messageNode));
     transcript.append(list);
@@ -602,7 +840,7 @@ function showReport(detail) {
   }
 
   const actions = el("div", "report-actions");
-  const again = el("button", "primary", "Новая тренировка");
+  const again = el("button", "primary", t("newSession"));
   again.type = "button";
   again.addEventListener("click", goHome);
   actions.append(again);
@@ -622,7 +860,7 @@ function selectMode(mode) {
   }
   const btn = $("#start-btn");
   btn.disabled = false;
-  btn.textContent = `Начать: ${MODE_LABELS[mode]}`;
+  btn.textContent = t("start", { mode: MODE_LABELS[mode] });
 }
 
 async function startSession() {
@@ -630,7 +868,7 @@ async function startSession() {
   const btn = $("#start-btn");
   const label = btn.textContent;
   btn.disabled = true;
-  btn.textContent = "Тьютор готовится…";
+  btn.textContent = t("preparing");
   $("#home-error").textContent = "";
   try {
     const result = await api("POST", "/api/sessions", {
@@ -671,7 +909,7 @@ function renderHistory(sessions) {
   const list = $("#history-list");
   list.replaceChildren();
   if (sessions.length === 0) {
-    list.append(el("li", "empty", "Пока нет тренировок — начни первую!"));
+    list.append(el("li", "empty", t("noSessions")));
     return;
   }
   for (const s of sessions) {
@@ -683,14 +921,14 @@ function renderHistory(sessions) {
     const score =
       s.overall_score !== null
         ? el("span", "h-score", `${s.overall_score} / ${scoreScale(s.mode)}`)
-        : el("span", "h-score unfinished", "продолжить →");
+        : el("span", "h-score unfinished", t("continue"));
     open.append(info, score);
     open.addEventListener("click", () => openSession(s.id));
 
     const del = el("button", "history-delete", "✕");
     del.type = "button";
-    del.title = "Удалить";
-    del.setAttribute("aria-label", "Удалить тренировку");
+    del.title = t("delete");
+    del.setAttribute("aria-label", t("deleteSession"));
     del.addEventListener("click", () => deleteSession(s.id));
     li.append(open, del);
     list.append(li);
@@ -705,7 +943,7 @@ function renderMistakes(stats) {
 
   const entries = Object.entries(stats.by_category).sort((a, b) => b[1] - a[1]);
   if (entries.length === 0) {
-    box.append(el("p", "empty", "Здесь появится статистика твоих ошибок."));
+    box.append(el("p", "empty", t("noMistakes")));
     return;
   }
   const maxCount = entries[0][1];
@@ -715,7 +953,7 @@ function renderMistakes(stats) {
     const fill = el("span");
     fill.style.width = `${(count / maxCount) * 100}%`;
     bar.append(fill);
-    row.append(el("span", null, CATEGORY_LABELS[category] || category), bar, el("span", "stat-count", String(count)));
+    row.append(el("span", null, categoryLabel(category)), bar, el("span", "stat-count", String(count)));
     box.append(row);
   }
   for (const c of stats.recent.slice(0, 6)) {
@@ -732,12 +970,13 @@ async function loadHome() {
     renderHistory(sessions);
     renderMistakes(stats);
   } catch (err) {
-    $("#home-error").textContent = `Не удалось загрузить историю: ${err.message}`;
+    $("#home-error").textContent = t("historyFailed", { error: err.message });
   }
 }
 
 function goHome() {
   if (state.recording) stopRecording(false);
+  voice.discard();
   stopTimer();
   stopSpeaking();
   state.session = null;
@@ -746,10 +985,60 @@ function goHome() {
 }
 
 // ---------------------------------------------------------------------------
+// Тема и язык
+// ---------------------------------------------------------------------------
+
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  $("#theme-btn").textContent = theme === "dark" ? "☀️" : "🌙";
+  $("#theme-btn").title = theme === "dark" ? "Light theme" : "Dark theme";
+}
+
+function toggleTheme() {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  localStorage.setItem("theme", next);
+  applyTheme(next);
+}
+
+/** Переключить язык и перерисовать то, что сейчас на экране. */
+function toggleLanguage() {
+  lang = lang === "ru" ? "en" : "ru";
+  localStorage.setItem("lang", lang);
+  applyStaticTexts();
+  if (state.mode) selectMode(state.mode);
+  if (!$("#screen-home").hidden) loadHome();
+  else if (!$("#screen-report").hidden && state.session) showReport(state.session);
+  else if (!$("#screen-chat").hidden) rerenderChat();
+}
+
+async function rerenderChat() {
+  updateMicUi();
+  if (state.busy || !state.session) return;
+  const draft = $("#input").value;
+  try {
+    const detail = await api("GET", `/api/sessions/${state.session.id}`);
+    $("#messages").replaceChildren(...detail.messages.map(messageNode));
+  } catch {
+    /* не страшно: старые реплики останутся на прежнем языке */
+  }
+  $("#input").value = draft;
+  if (timer.phase === null && !$("#cue-card").hidden) resetTimer();
+}
+
+// ---------------------------------------------------------------------------
 // Запуск
 // ---------------------------------------------------------------------------
 
 function init() {
+  applyStaticTexts();
+  applyTheme(document.documentElement.dataset.theme);
+  $("#theme-btn").addEventListener("click", toggleTheme);
+  $("#lang-btn").addEventListener("click", toggleLanguage);
+
+  const voiceToggle = $("#voice-toggle");
+  voiceToggle.checked = voice.supported && voice.enabled;
+  voiceToggle.disabled = !voice.supported;
+  voiceToggle.addEventListener("change", () => voice.setEnabled(voiceToggle.checked));
   for (const card of document.querySelectorAll(".mode-card")) {
     card.addEventListener("click", () => selectMode(card.dataset.mode));
   }
@@ -785,8 +1074,7 @@ function init() {
   if (!SpeechRecognition) {
     const warning = $("#speech-warning");
     warning.hidden = false;
-    warning.textContent =
-      "Этот браузер не умеет распознавать речь. Открой приложение в Google Chrome или Microsoft Edge — или печатай ответы.";
+    warning.textContent = t("noSpeech");
     $("#mic-btn").disabled = true;
     setMicStatus("");
   }

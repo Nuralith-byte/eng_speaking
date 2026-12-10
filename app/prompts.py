@@ -1,4 +1,4 @@
-"""Инструкции (промпты) для Claude: здесь задаётся "характер" тьютора в каждом режиме.
+"""Инструкции (промпты) для ИИ: здесь задаётся "характер" тьютора в каждом режиме.
 
 Хочешь поменять поведение тьютора — меняй текст здесь, код трогать не нужно.
 """
@@ -74,8 +74,7 @@ vocabulary_to_learn: English words or phrases, each with a short gloss in {lang}
 
 
 def build_system_prompt(mode: str, level: str, topic: str | None, lang: str) -> str:
-    """Собирает системный промпт для сессии. Он одинаковый на всех ходах сессии —
-    поэтому Claude может его кэшировать (дешевле и быстрее)."""
+    """Собирает системный промпт для сессии. Он одинаковый на всех ходах сессии."""
     base = BASE_PROMPT.format(level=level, lang=lang)
     if mode == "general":
         topic_text = topic or "pick something light, such as weekend plans, hobbies, food, travel, films, work or studies"
