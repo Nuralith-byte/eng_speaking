@@ -371,3 +371,8 @@ def test_api_requires_client_id(client):
     assert client.get("/api/sessions", headers={"X-Client-Id": ""}).status_code == 422
     assert client.get("/api/sessions", headers={"X-Client-Id": "short"}).status_code == 422
     assert client.get("/api/sessions", headers={"X-Client-Id": "bad id with spaces!!"}).status_code == 422
+
+
+def test_frontend_is_revalidated_by_browser(client):
+    assert client.get("/").headers["cache-control"] == "no-cache"
+    assert client.get("/static/app.js").headers["cache-control"] == "no-cache"

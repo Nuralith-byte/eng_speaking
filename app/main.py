@@ -94,6 +94,18 @@ async def require_password(request: Request, call_next):
     return await call_next(request)
 
 
+@app.middleware("http")
+async def always_fresh_frontend(request: Request, call_next):
+    """Без заголовка Cache-Control браузер сам решает, сколько хранить app.js, и после
+    обновления сайта может часами работать со старой версией. "no-cache" значит:
+    копию хранить можно, но перед использованием спросить сервер, не изменилась ли она
+    (если нет — сервер отвечает коротким 304, это быстро)."""
+    response = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 # ---------------------------------------------------------------------------
 # Ограничение частоты запросов к ИИ
 # ---------------------------------------------------------------------------
