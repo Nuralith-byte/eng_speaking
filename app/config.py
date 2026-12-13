@@ -24,5 +24,8 @@ class Settings(BaseSettings):
 
     explanation_language: str = "Russian"
 
+    # Защита бесплатного лимита Gemini: сколько запросов к ИИ в минуту можно с одного адреса.
+    ai_requests_per_minute: int = 15
+
 
 settings = Settings()

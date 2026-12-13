@@ -36,6 +36,7 @@ const I18N = {
     micStart: "Начать говорить", micStop: "Остановить и отправить",
     micDenied: "Нет доступа к микрофону — разреши его в настройках браузера",
     micNetwork: "Распознавание речи недоступно: нужен интернет и браузер Chrome или Edge",
+    micError: "Микрофон не сработал ({error}). Открой сайт в Google Chrome или Microsoft Edge",
     voiceUnsupported: "На этом устройстве нельзя одновременно распознавать речь и записывать голос — запись выключена",
     noSpeech: "Этот браузер не умеет распознавать речь. Открой приложение в Google Chrome или Microsoft Edge — или печатай ответы.",
     thinking: "Тьютор думает…",
@@ -74,6 +75,7 @@ const I18N = {
     micStart: "Start speaking", micStop: "Stop and send",
     micDenied: "No microphone access — allow it in your browser settings",
     micNetwork: "Speech recognition is unavailable: you need internet and Chrome or Edge",
+    micError: "The microphone didn't work ({error}). Open the site in Google Chrome or Microsoft Edge",
     voiceUnsupported: "This device can't recognise speech and record your voice at the same time — recording is off",
     noSpeech: "This browser can't recognise speech. Open the app in Google Chrome or Microsoft Edge — or type your answers.",
     thinking: "The tutor is thinking…",
@@ -133,9 +135,25 @@ function el(tag, className, text) {
   return node;
 }
 
+/**
+ * Ключ этого браузера. Создаётся один раз и хранится в localStorage.
+ * Сервер по нему отличает «твои» тренировки от чужих: каждый видит только свою историю.
+ * Если очистить данные сайта или открыть его на другом устройстве, история будет новой.
+ */
+function getClientId() {
+  let id = localStorage.getItem("clientId");
+  if (!id) {
+    id = crypto.randomUUID
+      ? crypto.randomUUID()
+      : Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+    localStorage.setItem("clientId", id);
+  }
+  return id;
+}
+
 /** Запрос к нашему API. При ошибке бросает Error с понятным сообщением. */
 async function api(method, url, body) {
-  const options = { method, headers: {} };
+  const options = { method, headers: { "X-Client-Id": getClientId() } };
   if (body !== undefined) {
     options.headers["Content-Type"] = "application/json";
     options.body = JSON.stringify(body);
@@ -232,6 +250,19 @@ function speak(text, force = false) {
   speechSynthesis.speak(utterance);
 }
 
+/**
+ * iPhone (Safari) разрешает сайту говорить, только если первая фраза запущена прямо
+ * в обработчике нажатия. Ответ тьютора приходит позже, поэтому при первом нажатии
+ * на странице произносим «пустую» фразу — после этого озвучка работает.
+ */
+function unlockSpeech() {
+  if (!tts.supported || tts.unlocked) return;
+  const silent = new SpeechSynthesisUtterance(" ");
+  silent.volume = 0;
+  speechSynthesis.speak(silent);
+  tts.unlocked = true;
+}
+
 function stopSpeaking() {
   if (tts.supported) speechSynthesis.cancel();
 }
@@ -291,20 +322,26 @@ function startRecording() {
   };
 
   recognition.onerror = (event) => {
+    const harmless = event.error === "no-speech" || event.error === "aborted";
+    if (!harmless && (voice.recorder || voice.stream)) {
+      // Скорее всего, телефон не даёт микрофон сразу двоим: распознаванию и записи.
+      // Выключаем запись — распознавание важнее (onend перезапустит его).
+      voice.cancel();
+      voice.setEnabled(false);
+      $("#voice-toggle").checked = false;
+      $("#speech-warning").hidden = false;
+      $("#speech-warning").textContent = t("voiceUnsupported");
+      return;
+    }
     if (event.error === "not-allowed" || event.error === "service-not-allowed") {
       stopRecording(false);
       setMicStatus(t("micDenied"));
     } else if (event.error === "network") {
       stopRecording(false);
       setMicStatus(t("micNetwork"));
-    } else if (event.error === "audio-capture" && voice.recorder) {
-      // Некоторые телефоны не дают микрофон сразу двоим: распознаванию и записи.
-      // Тогда отключаем запись голоса — распознавание важнее (onend перезапустит его).
-      voice.cancel();
-      voice.setEnabled(false);
-      $("#voice-toggle").checked = false;
-      $("#speech-warning").hidden = false;
-      $("#speech-warning").textContent = t("voiceUnsupported");
+    } else if (!harmless) {
+      stopRecording(false);
+      setMicStatus(t("micError", { error: event.error }));
     }
     // "no-speech" и "aborted" не страшны: onend перезапустит распознавание
   };
@@ -374,7 +411,8 @@ const voiceClips = new Map(); // id реплики -> список ссылок 
 
 const voice = {
   supported: !!(navigator.mediaDevices && window.MediaRecorder),
-  enabled: localStorage.getItem("voiceRec") !== "off",
+  // По умолчанию выключено: на части телефонов запись мешает распознаванию речи.
+  enabled: localStorage.getItem("voiceRec") === "on",
   recorder: null,
   stream: null,
   chunks: [],
@@ -1030,6 +1068,8 @@ async function rerenderChat() {
 // ---------------------------------------------------------------------------
 
 function init() {
+  document.addEventListener("click", unlockSpeech, true);
+  document.addEventListener("touchend", unlockSpeech, true);
   applyStaticTexts();
   applyTheme(document.documentElement.dataset.theme);
   $("#theme-btn").addEventListener("click", toggleTheme);

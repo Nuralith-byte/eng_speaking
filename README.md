@@ -1,170 +1,144 @@
-# Speaking Coach — ИИ-тренер разговорного английского
+# Speaking Coach
 
-Ты говоришь в микрофон, ИИ-тьютор отвечает голосом и продолжает разговор, а под каждой твоей репликой появляется разбор: ошибки, как сказать естественнее, полезные фразы. В конце тренировки ты получаешь оценку и отчёт.
+An AI tutor for practising spoken English. You talk into the microphone, the tutor answers out loud and keeps the conversation going, and every reply you give gets feedback: mistakes, a more natural way to say it, and useful phrases. At the end of a session you get scores and a written report.
 
-Два режима:
+**Live demo:** [eng-speaking-z7p0.onrender.com](https://eng-speaking-z7p0.onrender.com/) (free hosting, so the first load can take up to a minute) · [Русская версия](README.ru.md)
 
-| Режим | Что происходит | Оценка |
+**Stack:** Python, FastAPI, PostgreSQL, SQLAlchemy 2.0, Pydantic, Google Gemini API, vanilla HTML/CSS/JavaScript (Web Speech API), pytest. Deployed on Render with a Neon PostgreSQL database.
+
+## Features
+
+| Mode | What happens | Scoring |
 |---|---|---|
-| **General Speaking** (small talk) | Живой разговор с собеседником Alex на бытовые темы. Он делится своим мнением, задаёт встречные вопросы и учит поддерживать беседу. | Fluency, Vocabulary, Grammar, Interaction — из 10 |
-| **Academic Speaking** (близко к IELTS) | Симуляция экзамена: Part 1 (короткие вопросы), Part 2 (карточка, 1 минута подготовки и 2 минуты речи с таймером), Part 3 (дискуссия). | IELTS band 0–9 по трём критериям |
+| **General Speaking** (small talk) | A relaxed conversation with a partner called Alex about everyday topics. He shares opinions, asks follow-up questions and helps you keep the conversation going. | Fluency, Vocabulary, Grammar, Interaction, out of 10 |
+| **Academic Speaking** (IELTS-like) | An exam simulation: Part 1 (short questions), Part 2 (a cue card with 1 minute to prepare and a 2-minute talk timer), Part 3 (discussion). | IELTS band 0–9 on three criteria |
 
-Стек: **FastAPI + PostgreSQL (SQLAlchemy) + Google Gemini API** (бесплатный тариф), фронтенд на чистом HTML/JS.
+- Speech recognition in the browser, or typed answers
+- Feedback under every reply: corrections by category (grammar, vocabulary, naturalness, coherence), a better version, useful phrases
+- Text-to-speech for the tutor with adjustable speed, plus playback of your own recorded voice
+- Levels A2–C1 and an optional topic for each session
+- Private session history per browser, resumable conversations and statistics of recurring mistakes
+- Final report with scores per criterion, words per minute, strengths, weaknesses and next steps
+- English and Russian interface (feedback follows the interface language), light and dark themes
 
----
-
-## Как это устроено
+## How it works
 
 ```
- Браузер (static/)                     FastAPI (app/)                       Внешние сервисы
- ─────────────────                     ──────────────                       ───────────────
- микрофон → текст                      main.py   — эндпоинты
- (Web Speech API)    ── POST /api/... ─▶ tutor.py + gemini_client.py ─────────▶ Gemini API
-                                         prompts.py — инструкции тьютору
- озвучка ответа      ◀─── JSON ───────  models.py — таблицы ─────────────────▶ PostgreSQL
- (speechSynthesis)                       schemas.py — Pydantic-схемы
+ Browser (static/)                     FastAPI (app/)                          External services
+ ─────────────────                     ──────────────                          ─────────────────
+ microphone → text                     main.py   — endpoints
+ (Web Speech API)    ── POST /api/... ─▶ tutor.py + gemini_client.py ───────────▶ Gemini API
+                                         prompts.py — tutor instructions
+ spoken reply        ◀─── JSON ───────  models.py — tables ──────────────────────▶ PostgreSQL
+ (speechSynthesis)                       schemas.py — Pydantic schemas
 ```
 
-1. Браузер сам превращает твою речь в текст (это бесплатно и встроено в Chrome/Edge) и отправляет текст на сервер.
-2. Сервер достаёт историю диалога из PostgreSQL и отправляет её в Gemini вместе с инструкцией для выбранного режима.
-3. Gemini отвечает **не просто текстом, а JSON строго по схеме** `TutorTurn`: реплика тьютора + список исправлений + улучшенная версия + фразы. Это называется *structured outputs*: Pydantic-модель передаётся в `response_schema`, Gemini отвечает JSON по ней, а SDK сразу отдаёт готовый объект (`response.parsed`).
-4. Сервер сохраняет всё в базу и возвращает браузеру. Браузер озвучивает реплику тьютора.
+1. The browser turns speech into text with the built-in Web Speech API and sends the text to the server.
+2. The server loads the conversation history from PostgreSQL and sends it to Gemini together with the instructions for the selected mode.
+3. Gemini replies with **structured output**: JSON that must match the Pydantic schema `TutorTurn` (tutor reply, list of corrections, better version, phrases). The schema is passed as `response_schema`, and the SDK returns a validated object in `response.parsed`.
+4. The server saves the turn and the corrections, then returns them to the browser, which speaks the tutor's reply.
 
-### Файлы
+When a session ends, the server computes speaking statistics (answers, words, words per minute from speech timing) and asks Gemini for a `SessionReport` with scores per criterion.
 
-| Файл | Что внутри |
+### Project structure
+
+| File | Contents |
 |---|---|
-| `app/main.py` | Все эндпоинты FastAPI. Начни читать отсюда. |
-| `app/tutor.py` | Сборка истории диалога и вызовы ИИ, которые использует `main.py`. |
-| `app/gemini_client.py` | Запрос к Gemini API и понятные сообщения об ошибках (лимит, ключ, перегрузка). |
-| `app/prompts.py` | Инструкции тьютору для обоих режимов. **Хочешь поменять поведение тьютора — правь этот файл.** |
-| `app/schemas.py` | Pydantic-схемы: формат ответа ИИ и формат нашего API. |
-| `app/models.py` | Таблицы БД (SQLAlchemy 2.0). |
-| `app/database.py` | Подключение к PostgreSQL и зависимость `get_db`. |
-| `app/config.py` | Настройки из файла `.env`. |
-| `static/` | Интерфейс: `index.html`, `style.css`, `app.js` (микрофон, озвучка, таймер Part 2). |
-| `tests/test_api.py` | Тесты: SQLite в памяти вместо PostgreSQL и поддельный клиент вместо Gemini. |
+| `app/main.py` | FastAPI app: endpoints, optional password middleware, `/health` |
+| `app/tutor.py` | Builds the conversation history and calls the AI layer |
+| `app/gemini_client.py` | Gemini API requests and readable error messages (rate limit, invalid key, overload) |
+| `app/prompts.py` | System prompts for both modes and the report request |
+| `app/schemas.py` | Pydantic schemas for the AI output and for the API |
+| `app/models.py` | Database tables (SQLAlchemy 2.0) |
+| `app/database.py` | PostgreSQL connection and the `get_db` dependency |
+| `app/config.py` | Settings loaded from `.env` |
+| `static/` | Frontend: `index.html`, `style.css`, `app.js` (microphone, voice recording, TTS, Part 2 timer, i18n) |
+| `tests/test_api.py` | API tests with in-memory SQLite and a fake Gemini client |
 
-### Таблицы в PostgreSQL
+### Database
 
-- `practice_sessions` — тренировка: режим, уровень, тема, статус, итоговый отчёт (JSON), общий балл.
-- `messages` — реплики. У твоих хранится время речи и улучшенная версия, у реплик тьютора — этап (Part 1/2/3) и полный ответ ИИ (`raw_content`), который на следующем ходу снова уходит в историю диалога.
-- `corrections` — каждая найденная ошибка отдельной строкой. Благодаря этому можно считать статистику обычным SQL.
+- `practice_sessions`: owner (browser key), mode, level, topic, status, final report (JSON), overall score
+- `messages`: conversation turns. Student turns store speaking time and the better version; tutor turns store the stage (Part 1/2/3) and the raw AI answer (`raw_content`), which is sent back as history on the next turn
+- `corrections`: one row per mistake, so mistake statistics are a plain SQL `GROUP BY`
 
-### Эндпоинты (полная интерактивная документация — http://localhost:8000/docs)
+### API
 
-| Метод | Путь | Что делает |
+Interactive docs: `http://localhost:8000/docs`. Every `/api` request sends an `X-Client-Id` header: a random key the browser creates once and keeps in `localStorage`. The server returns, changes and deletes only the sessions that belong to that key. POST endpoints accept `?lang=en` or `?lang=ru` to choose the language of the feedback, and calls to the AI are limited per client address to protect the free Gemini quota.
+
+| Method | Path | Description |
 |---|---|---|
-| POST | `/api/sessions` | Начать тренировку (тьютор говорит первую фразу) |
-| POST | `/api/sessions/{id}/messages` | Твоя реплика → ответ тьютора + разбор |
-| POST | `/api/sessions/{id}/finish` | Завершить и получить отчёт с оценками |
-| GET | `/api/sessions` | История тренировок |
-| GET | `/api/sessions/{id}` | Тренировка целиком |
-| DELETE | `/api/sessions/{id}` | Удалить тренировку |
-| GET | `/api/stats/mistakes` | Статистика ошибок по категориям |
+| POST | `/api/sessions` | Start a session (the tutor speaks first) |
+| POST | `/api/sessions/{id}/messages` | Student reply → tutor reply and feedback |
+| POST | `/api/sessions/{id}/finish` | Finish and get the report with scores |
+| GET | `/api/sessions` | Session history |
+| GET | `/api/sessions/{id}` | One session with all messages |
+| DELETE | `/api/sessions/{id}` | Delete a session |
+| GET | `/api/stats/mistakes` | Mistake statistics by category |
+| GET | `/health` | Health check for uptime monitoring |
 
----
+## Running locally
 
-## Запуск
-
-Все команды — в PowerShell из папки проекта.
-
-> Если путь к папке очень длинный, `pip` на Windows может выдать ошибку при установке. Тогда положи проект в короткий путь, например `C:\projects\english-tutor`.
-
-### 1. Создай базу данных
-
-PostgreSQL 18 у тебя уже установлен. Создай базу (спросит пароль пользователя `postgres`):
+Requirements: Python 3.12, PostgreSQL, a free Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey). Commands are for PowerShell on Windows.
 
 ```powershell
-& "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U postgres -c "CREATE DATABASE english_tutor;"
+psql -U postgres -c "CREATE DATABASE english_tutor;"
 ```
-
-Или то же самое через pgAdmin. Таблицы создавать не нужно — приложение создаст их само при первом запуске.
-
-### 2. Установи зависимости
-
 ```powershell
 python -m venv .venv
 ```
-
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
-
-### 3. Настрой `.env`
-
 ```powershell
 Copy-Item .env.example .env
 ```
 
-Открой `.env` и впиши пароль от PostgreSQL в `DATABASE_URL`.
-
-### 4. Доступ к ИИ
-
-ИИ — **Google Gemini**, бесплатный тариф. Получи ключ на [aistudio.google.com/apikey](https://aistudio.google.com/apikey) (карта не нужна) и впиши в `.env`:
-
-```
-GEMINI_API_KEY=твой_ключ
-```
-
-Код — в `app/gemini_client.py`. У бесплатного тарифа есть лимит запросов в минуту и в день: если он кончится, приложение так и напишет. Никому не показывай ключ и не загружай `.env` на GitHub (он уже в `.gitignore`).
-
-### 5. Запусти
+Fill in `DATABASE_URL` and `GEMINI_API_KEY` in `.env`, then start the server:
 
 ```powershell
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
 
-Открой **http://localhost:8000 в Google Chrome или Microsoft Edge** (распознавание речи работает только в них) и разреши доступ к микрофону.
+Open http://localhost:8000 in Chrome or Edge (speech recognition works there) and allow microphone access. Tables are created automatically on startup.
 
-### Тесты
+### Tests
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest
 ```
 
----
+The tests need neither PostgreSQL nor a Gemini key: the database is replaced with in-memory SQLite through FastAPI's `dependency_overrides`, and the Gemini client with a fake that records requests.
 
-## Как пользоваться, чтобы был толк
+### Configuration (`.env`)
 
-- **Говори вслух, даже если медленно.** Печатать можно, но смысл — в тренировке речи. Под каждым ответом видна скорость речи (слов в минуту): спокойный разговор носителей — примерно 120–160.
-- **Отвечай развёрнуто**: ответ + причина + пример. Тьютор специально просит продолжить, если ответ короткий.
-- **Нажимай «Прослушать» у варианта «Как сказать естественнее»** и повторяй вслух за ним — это самое полезное упражнение.
-- Начни с **General Speaking**, чтобы разговориться, потом переходи к **Academic**.
-- Блок «Мои частые ошибки» на главной показывает, над чем работать в первую очередь.
-
-## Настройки (`.env`)
-
-| Параметр | По умолчанию | Что значит |
+| Variable | Default | Meaning |
 |---|---|---|
-| `GEMINI_API_KEY` | — | Ключ Google AI Studio |
-| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Модель Gemini. Если перегружена или лимит кончился — можно попробовать другую |
-| `EXPLANATION_LANGUAGE` | `Russian` | На каком языке объяснять ошибки (можно `English` для полного погружения) |
-| `APP_PASSWORD` | пусто | Пароль на сайт. Пусто — сайт открыт всем |
+| `DATABASE_URL` | local PostgreSQL | `postgresql://` URLs from hosting providers are converted to the psycopg driver automatically |
+| `GEMINI_API_KEY` | none | Google AI Studio key |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Gemini model |
+| `EXPLANATION_LANGUAGE` | `Russian` | Default feedback language when the request has no `lang` |
+| `APP_PASSWORD` | empty | Optional HTTP Basic password for the whole site; empty means open |
 
-Стоимость — 0: используется бесплатный тариф Gemini (с лимитом запросов).
+## Deployment
 
-## Ограничения
+The live demo runs on Render (web service) with a Neon PostgreSQL database:
 
-- **Произношение не оценивается**: ИИ получает уже распознанный текст, а не звук. Косвенный признак проблем с произношением — если браузер часто распознаёт тебя неправильно.
-- Распознавание речи в Chrome/Edge отправляет звук на серверы Google/Microsoft, и ему нужен интернет.
-- Оценки IELTS приблизительные: это тренировка, а не официальный экзамен.
+- Build command: `pip install -r requirements.txt`
+- Start command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+- Environment variables: `DATABASE_URL`, `GEMINI_API_KEY`, optional `APP_PASSWORD`
+- UptimeRobot pings `/health` every 5 minutes so the free instance does not sleep
 
-## Идеи для развития (хорошая практика FastAPI и PostgreSQL)
+## Limitations
 
-1. **Миграции Alembic** вместо `create_all` — чтобы менять таблицы, не теряя данные.
-2. **Регистрация и вход** (таблица `users`, JWT) — чтобы приложением пользовались несколько человек.
-3. **Повторение ошибок**: эндпоинт, который берёт твои старые ошибки из `corrections` и превращает их в упражнения.
-4. **График прогресса**: SQL-запрос с `GROUP BY date_trunc('week', created_at)` по `overall_score`.
-5. **Распознавание речи на сервере** (модель speech-to-text) — точнее, чем браузерное, и даёт возможность оценивать произношение.
+- Pronunciation is not assessed: the AI receives recognised text, not audio.
+- Browser speech recognition needs internet and works best in Chrome and Edge.
+- IELTS scores are estimates for practice, not official results.
+- Recordings of your own voice stay in the browser tab and are not saved on the server.
 
-Пара SQL-запросов, чтобы покопаться в своих данных (в pgAdmin или psql):
+## Roadmap
 
-```sql
--- какие ошибки делаю чаще всего
-SELECT category, count(*) FROM corrections GROUP BY category ORDER BY count(*) DESC;
-
--- как менялась оценка
-SELECT created_at::date, mode, overall_score FROM practice_sessions
-WHERE status = 'finished' ORDER BY created_at;
-```
+- Alembic migrations instead of `create_all`
+- User accounts (JWT), so history and statistics are personal
+- Exercises generated from past mistakes stored in `corrections`
+- Progress chart by week
+- Server-side speech recognition with pronunciation feedback

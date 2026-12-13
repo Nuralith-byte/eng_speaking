@@ -17,6 +17,9 @@ class PracticeSession(Base):
     __tablename__ = "practice_sessions"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    # Чья это тренировка: случайный ключ, который браузер создаёт один раз и хранит у себя.
+    # Каждый видит и может удалить только свои тренировки.
+    owner_id: Mapped[str | None] = mapped_column(String(64), index=True)
     mode: Mapped[str] = mapped_column(String(20))  # "general" или "academic"
     level: Mapped[str] = mapped_column(String(5))  # A2 / B1 / B2 / C1
     topic: Mapped[str | None] = mapped_column(String(200))

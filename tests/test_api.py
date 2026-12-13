@@ -52,6 +52,15 @@ REPORT = {
 }
 
 
+@pytest.fixture(autouse=True)
+def reset_rate_limit():
+    from app import main
+
+    main._ai_calls.clear()
+    yield
+    main._ai_calls.clear()
+
+
 @pytest.fixture
 def client():
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
@@ -66,7 +75,7 @@ def client():
             db.close()
 
     app.dependency_overrides[get_db] = override_get_db
-    yield TestClient(app)
+    yield TestClient(app, headers={"X-Client-Id": "browser-aaaa-1111"})
     app.dependency_overrides.clear()
 
 
@@ -309,3 +318,56 @@ def test_explanation_language_follows_interface(client, gemini):
     client.post("/api/sessions?lang=ru", json={"mode": "general"})
     assert "explanation\" in Russian" in gemini.calls[1]["config"].system_instruction
     assert client.post("/api/sessions?lang=de", json={"mode": "general"}).status_code == 422
+
+
+def test_ai_requests_are_rate_limited(client, gemini, monkeypatch):
+    monkeypatch.setattr(settings, "ai_requests_per_minute", 2)
+    for _ in range(2):
+        gemini.replies.append(make_turn("Hi!", stage="Small talk"))
+        assert client.post("/api/sessions", json={"mode": "general"}).status_code == 201
+    r = client.post("/api/sessions", json={"mode": "general"})
+    assert r.status_code == 429 and "Подожди" in r.json()["detail"]
+    assert len(gemini.calls) == 2  # третий запрос в Gemini не ушёл
+    # другой адрес лимитом не задет
+    gemini.replies.append(make_turn("Hi!", stage="Small talk"))
+    r = client.post("/api/sessions", json={"mode": "general"}, headers={"x-forwarded-for": "1.2.3.4"})
+    assert r.status_code == 201
+
+
+OTHER = {"X-Client-Id": "browser-bbbb-2222"}
+
+
+def test_each_browser_sees_only_its_own_history(client, gemini):
+    gemini.replies.append(make_turn("Hi!", stage="Small talk"))
+    session_id = client.post("/api/sessions", json={"mode": "general"}).json()["session"]["id"]
+    gemini.replies.append(
+        make_turn(
+            "Nice!",
+            stage="Small talk",
+            corrections=[{"category": "grammar", "original": "I go", "corrected": "I went", "explanation": "Past."}],
+        )
+    )
+    client.post(f"/api/sessions/{session_id}/messages", json={"text": "I go to cinema"})
+
+    # владелец видит свою тренировку и свои ошибки
+    assert [s["id"] for s in client.get("/api/sessions").json()] == [session_id]
+    assert client.get("/api/stats/mistakes").json()["by_category"] == {"grammar": 1}
+
+    # другой браузер не видит ни тренировку, ни ошибки, и не может её тронуть
+    assert client.get("/api/sessions", headers=OTHER).json() == []
+    assert client.get("/api/stats/mistakes", headers=OTHER).json()["by_category"] == {}
+    assert client.get(f"/api/sessions/{session_id}", headers=OTHER).status_code == 404
+    assert client.delete(f"/api/sessions/{session_id}", headers=OTHER).status_code == 404
+    r = client.post(f"/api/sessions/{session_id}/messages", json={"text": "hello"}, headers=OTHER)
+    assert r.status_code == 404
+    assert client.post(f"/api/sessions/{session_id}/finish", headers=OTHER).status_code == 404
+    assert len(gemini.calls) == 2  # чужие запросы в Gemini не ушли
+
+    # у владельца всё на месте
+    assert client.get(f"/api/sessions/{session_id}").status_code == 200
+
+
+def test_api_requires_client_id(client):
+    assert client.get("/api/sessions", headers={"X-Client-Id": ""}).status_code == 422
+    assert client.get("/api/sessions", headers={"X-Client-Id": "short"}).status_code == 422
+    assert client.get("/api/sessions", headers={"X-Client-Id": "bad id with spaces!!"}).status_code == 422
